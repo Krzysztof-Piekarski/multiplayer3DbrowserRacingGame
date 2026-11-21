@@ -14,11 +14,13 @@ import Stats from 'three/examples/jsm/libs/stats.module.js';
 
 const INTERPOLATION_DELAY = 100;
 const MAX_LOCAL_PREDICTION = 4;
+// const parameters = new URLSearchParams(window.location.search);
+// const headless = parameters.has('headless'); //for testing purposes
 
 let statsVisible = false;
 let gameState = Config.GAME_STATE.LOBBY;
 
-export async function startGame({ scene, renderer, camera, fx } = {}) {
+export async function startGame({ scene, renderer, camera, fx, headless } = {}) {
     const socket = io();
     socket.on('welcome', (data) => {
         console.log(data.message);
@@ -52,7 +54,9 @@ export async function startGame({ scene, renderer, camera, fx } = {}) {
         localPlayer = new LocalPlayer(data.id, data.nickname);
         console.log(`Initialized player with id: ${localPlayer.getPlayerId()}`);
         players.set(data.id, localPlayer);
-        scene.add(localPlayer.mesh);
+        if(!headless){
+            scene.add(localPlayer.mesh);
+        }
     });
 
     socket.on('initObserver', () => {
@@ -70,7 +74,7 @@ export async function startGame({ scene, renderer, camera, fx } = {}) {
     socket.on('lobbyUpdate', (data) => {
         if(gameState === Config.GAME_STATE.LOBBY && data.gameState === Config.GAME_STATE.RACE){
             startRace();
-            if(!localPlayer){
+            if(!localPlayer || headless){
                 hud.hideForObserver();
             }
             gameState = data.gameState;
@@ -110,26 +114,28 @@ export async function startGame({ scene, renderer, camera, fx } = {}) {
         hud.showFinalRanking();
     });
 
-    const lights = createLights();
-    const light = lights.light;
-    const dirLight = lights.dirLight;
-    scene.add(light, dirLight);
+    if(!headless){
+        const lights = createLights();
+        const light = lights.light;
+        const dirLight = lights.dirLight;
+        scene.add(light, dirLight);
+    }
 
     const localInput = new Input();
     setupTouchControls(localInput);
-    window.addEventListener('keydown', e => {if (e.key.toLowerCase() === 'w') localInput.setForward(false); // temporaty change for a test session
+    window.addEventListener('keydown', e => {if (e.key.toLowerCase() === 'w') localInput.setForward(true);
                                         else if (e.key.toLowerCase() === 's') localInput.setBackward(true);
                                         else if (e.key.toLowerCase() === 'a') localInput.setLeft(true);
-                                        else if (e.key.toLowerCase() === 'd') localInput.setRight(false); // temporaty change for a test session
+                                        else if (e.key.toLowerCase() === 'd') localInput.setRight(true);
                                         else if (e.key.toLowerCase() === 'p') {
                                             statsVisible = !statsVisible;
                                             stats.dom.style.display = statsVisible ? 'block' : 'none';
                                         }
     });
-    window.addEventListener('keyup', e => {if (e.key.toLowerCase() === 'w') localInput.setForward(true); // temporaty change for a test session
+    window.addEventListener('keyup', e => {if (e.key.toLowerCase() === 'w') localInput.setForward(false);
                                         else if (e.key.toLowerCase() === 's') localInput.setBackward(false);
                                         else if (e.key.toLowerCase() === 'a') localInput.setLeft(false);
-                                        else if (e.key.toLowerCase() === 'd') localInput.setRight(true); // temporaty change for a test session
+                                        else if (e.key.toLowerCase() === 'd') localInput.setRight(false);
     });
 
     let tick = 0;
@@ -172,13 +178,15 @@ export async function startGame({ scene, renderer, camera, fx } = {}) {
                         pendingInputs.shift();
                     }
 
-                    pendingInputs.forEach(inputPack => {
-                        const input = inputPack.input;
-                        simulatePlayer(input, 1 / Config.TICK_RATE);
-                    });
+                    if(!headless){
+                        pendingInputs.forEach(inputPack => {
+                            const input = inputPack.input;
+                            simulatePlayer(input, 1 / Config.TICK_RATE);
+                        });
+                    }
                 }
             } else {
-                if(!playerData.finish){
+                if(!playerData.finish && !headless){
                     const newPlayer = new Player(playerData.id, playerData.nickname);
                     newPlayer.updatePosition(playerData.position);
                     scene.add(newPlayer.mesh);
@@ -187,7 +195,7 @@ export async function startGame({ scene, renderer, camera, fx } = {}) {
             }
         });
 
-        if(tick % 20 === 0){
+        if(tick % 20 === 0 && !headless){
             if(localPlayer){
                 hud.updateRanking(snapshot.players, localPlayer.id);
             }else{
@@ -198,13 +206,13 @@ export async function startGame({ scene, renderer, camera, fx } = {}) {
 
     socket.on('playerFinished', (playerId) => {
         console.log(`Player ${playerId} finished race.`);
-        if (players.has(playerId)) {
+        if (players.has(playerId) && !headless) {
             scene.remove(players.get(playerId).mesh);
         }
     });
 
     socket.on('playerDisconnected', (playerId) => {
-        if (players.has(playerId)) {
+        if (players.has(playerId) && !headless) {
             scene.remove(players.get(playerId).mesh);
             console.log(`Player ${playerId} disconnected.`);
             players.delete(playerId);
@@ -229,8 +237,10 @@ export async function startGame({ scene, renderer, camera, fx } = {}) {
         };
         pendingInputs.push(inputPack);
 
-        simulatePlayer(inputPack.input, dt);
-
+        if(!headless){
+            simulatePlayer(inputPack.input, dt);
+        }
+        
         socket.emit('playerInput', inputPack);
     }
 
@@ -311,10 +321,6 @@ export async function startGame({ scene, renderer, camera, fx } = {}) {
     const TICK_MS = 1000 / Config.TICK_RATE;
 
     function animate(time) {
-        if (lastPredictionTime === null){
-            lastPredictionTime = time;
-        }
-
         if (localPlayer && tick !== 0 && time - lastPredictionTime >= TICK_MS){
             lastPredictionTime = time;
             playerPrediction(1 / Config.TICK_RATE);
@@ -342,25 +348,78 @@ export async function startGame({ scene, renderer, camera, fx } = {}) {
         requestAnimationFrame(animate);
     }
 
-    window.addEventListener('resize', () => {
-        const width = window.innerWidth;
-        const height = window.innerHeight;
+    function startRace() {
+        hideLobby();
+        hud = new HUD();
+        if (lastPredictionTime === null){
+            lastPredictionTime = performance.now();
+        }
+        if(!headless){
+            requestAnimationFrame(animate);
+        }else{
+            tickWorker(() => {
+                const time = performance.now();
+                simulatePlayerInput();
+                if (localPlayer && tick !== 0 && time - lastPredictionTime >= TICK_MS){
+                    lastPredictionTime = time;
+                    playerPrediction(1 / Config.TICK_RATE);
+                }
+            }, 16); //~60 fps
+        }
+    }
 
-        camera.main.aspect = width / height;
-        camera.main.updateProjectionMatrix();
-        renderer.setSize(width, height);
+    function simulatePlayerInput() {
+        const time = performance.now() % 7000;
 
-        fx.resize(width, height);
-    });
+        if(time < 1000){
+            localInput.setForward(false);
+            localInput.setBackward(false);
+            localInput.setLeft(true);
+            localInput.setRight(false);
+            return;
+        }else if(time >= 1000 && time < 2000){
+            localInput.setForward(true);
+            localInput.setBackward(false);
+            localInput.setLeft(false);
+            localInput.setRight(true);
+            return;
+        }
+            localInput.setForward(true);
+            localInput.setBackward(false);
+            localInput.setLeft(false);
+            localInput.setRight(false);
+    }
+
+    function tickWorker(callback, intervalMs) {
+        const workerCode = `
+            setInterval(() => {
+                postMessage('1');
+            }, ${intervalMs});
+        `;
+        const blob = new Blob([workerCode], { type: 'application/javascript'});
+        const worker = new Worker(URL.createObjectURL(blob));
+
+        worker.onmessage = () => {
+            callback();
+        };
+        return worker;
+    }
 
     function hideLobby() {
         const lobby = document.getElementById('lobby');
         if(lobby) lobby.style.display = 'none';
     }
 
-    function startRace(){
-        hideLobby();
-        hud = new HUD();
-        requestAnimationFrame(animate);
-    }
+    window.addEventListener('resize', () => {
+        if(!headless){
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+
+            camera.main.aspect = width / height;
+            camera.main.updateProjectionMatrix();
+            renderer.setSize(width, height);
+
+            fx.resize(width, height);
+        }
+    });
 }

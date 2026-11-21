@@ -5,13 +5,21 @@ import { createSpecialEffects } from './specialEffects.js';
 import * as Loader from './loader.js';
 import { startGame } from './game.js';
 
-const renderer = createRenderer();
-const scene = createScene();
-const camera = new Camera();
+const parameters = new URLSearchParams(window.location.search);
+const headless = parameters.has('headless'); //for testing purposes
 
-await Loader.loadCity(scene);
-await Loader.loadRoad(scene);
+if(!headless){
+    const renderer = createRenderer();
+    const scene = createScene();
+    const camera = new Camera();
 
-const fx = createSpecialEffects(renderer, scene, camera.main);
+    await Loader.loadCity(scene);
+    await Loader.loadRoad(scene);
 
-const game = startGame({ renderer, scene, camera, fx });
+    const fx = createSpecialEffects(renderer, scene, camera.main);
+
+    startGame({ renderer, scene, camera, fx, headless});
+} else {
+    startGame({ renderer: null, scene: null, camera: null, fx: null, headless});
+}
+
