@@ -9,7 +9,7 @@ export class Config{
     static INIT_SEGMENT = 15;
 
     static ROAD_WIDTH = 20;
-    static ROAD_Y = 0.2;
+    static ROAD_Y = -0.1;
     static TOTAL_LAPS = 2;
 
     static MAX_SPEED = 44;
