@@ -14,10 +14,8 @@ import Stats from 'three/examples/jsm/libs/stats.module.js';
 
 const INTERPOLATION_DELAY = 100;
 const MAX_LOCAL_PREDICTION = 4;
-// const parameters = new URLSearchParams(window.location.search);
-// const headless = parameters.has('headless'); //for testing purposes
 
-let statsVisible = false;
+let statsVisible = true;
 let gameState = Config.GAME_STATE.LOBBY;
 
 export async function startGame({ scene, renderer, camera, fx, headless } = {}) {
@@ -315,7 +313,9 @@ export async function startGame({ scene, renderer, camera, fx, headless } = {}) 
 
     const stats = new Stats();
     document.body.appendChild(stats.dom);
-    stats.dom.style.display = 'none';
+    if(headless){
+        stats.dom.style.display = 'none';
+    }
 
     let lastPredictionTime = null;
     const TICK_MS = 1000 / Config.TICK_RATE;
@@ -340,7 +340,7 @@ export async function startGame({ scene, renderer, camera, fx, headless } = {}) 
             }
         }
 
-        if(statsVisible) {
+        if(statsVisible && !headless) {
             stats.update();
         }
 
