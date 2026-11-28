@@ -15,7 +15,7 @@ import Stats from 'three/examples/jsm/libs/stats.module.js';
 const INTERPOLATION_DELAY = 100;
 const MAX_LOCAL_PREDICTION = 4;
 
-let statsVisible = true;
+let statsVisible = false;
 let gameState = Config.GAME_STATE.LOBBY;
 
 export async function startGame({ scene, renderer, camera, fx, headless } = {}) {
@@ -313,9 +313,7 @@ export async function startGame({ scene, renderer, camera, fx, headless } = {}) 
 
     const stats = new Stats();
     document.body.appendChild(stats.dom);
-    if(headless){
-        stats.dom.style.display = 'none';
-    }
+    stats.dom.style.display = 'none';
 
     let lastPredictionTime = null;
     const TICK_MS = 1000 / Config.TICK_RATE;
