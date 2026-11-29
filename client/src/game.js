@@ -20,6 +20,57 @@ let gameState = Config.GAME_STATE.LOBBY;
 
 export async function startGame({ scene, renderer, camera, fx, headless } = {}) {
     const socket = io();
+
+    ////////////////////TESTS////////////////////
+    const clientMetrics = {
+        rttMs: [],
+        snapshotGapsMs: [],
+        lostPings: 0
+    };
+
+    const pingTimes = new Map();
+
+    let nextPingId = 0;
+    let lastSnapshotReceivedAt = null;
+
+    function addMetricSample(array, value) {
+        array.push(value);
+    }
+
+    socket.on('diag:pong', ({ id }) => {
+        const sentAt = pingTimes.get(id);
+
+        if (sentAt === undefined) return;
+
+        const rtt = performance.now() - sentAt;
+
+        addMetricSample(clientMetrics.rttMs, rtt);
+
+        pingTimes.delete(id);
+    });
+
+    if (!headless) {
+        setInterval(() => {
+            if (!socket.connected) return;
+
+            const now = performance.now();
+
+            for (const [id, sentAt] of pingTimes) {
+                if (now - sentAt > 10000) {
+                    pingTimes.delete(id);
+                    clientMetrics.lostPings++;
+                }
+            }
+
+            const id = nextPingId++;
+
+            pingTimes.set(id, performance.now());
+
+            socket.emit('diag:ping', { id });
+        }, 1000);
+    }
+    ////////////////////TESTS////////////////////
+
     socket.on('welcome', (data) => {
         console.log(data.message);
     });
@@ -143,6 +194,20 @@ export async function startGame({ scene, renderer, camera, fx, headless } = {}) 
     let inputSequence = 0;
 
     socket.on('snapshot', (snapshot) => {
+        ////////////////////TESTS////////////////////
+        if (!headless) {
+            const receivedAt = performance.now();
+
+            if (lastSnapshotReceivedAt !== null) {
+                const gap = receivedAt - lastSnapshotReceivedAt;
+
+                addMetricSample(clientMetrics.snapshotGapsMs, gap);
+            }
+
+            lastSnapshotReceivedAt = receivedAt;
+        }
+        ////////////////////TESTS////////////////////
+
         tick = snapshot.tick;
         serverTimeOffset = snapshot.serverTime - performance.now();
         snapshotsBuffer.add(snapshot);
@@ -420,4 +485,42 @@ export async function startGame({ scene, renderer, camera, fx, headless } = {}) 
             fx.resize(width, height);
         }
     });
+
+
+    ////////////////////TESTS////////////////////
+    function calculateStats(values) {
+        if (values.length === 0) {
+            return {
+                samples: 0,
+                min: null,
+                avg: null,
+                max: null
+            };
+        }
+
+        const sorted = [...values].sort((a, b) => a - b);
+
+        const sum = values.reduce((a, b) => a + b, 0);
+
+        return {
+            samples: values.length,
+            avg: sum / values.length,
+            max: sorted[sorted.length - 1],
+            'max-1': sorted[sorted.length - 2],
+            'max-2': sorted[sorted.length - 3]
+        };
+    }
+
+    window.prr = function () {
+        console.log('=== CLIENT NETWORK METRICS ===');
+
+        console.table({
+            RTT: calculateStats(clientMetrics.rttMs),
+            'Snapshot gap': calculateStats(clientMetrics.snapshotGapsMs)
+        });
+
+        console.log('Lost pings:', clientMetrics.lostPings);
+        console.log('Pending pings:', pingTimes.size);
+    };
+    ////////////////////TESTS////////////////////
 }
