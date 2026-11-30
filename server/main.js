@@ -38,12 +38,6 @@ io.on('connection', (socket) => {
     console.log(`New player connected: ${socket.id}`);
     socket.emit('welcome', { message: `Connected to 3D multiplayer browser racing game! Your id: ${socket.id}`});
     console.log(`Number of active players: ${io.engine.clientsCount}`);
-
-    ////////////////////TESTS////////////////////
-    socket.on('diag:ping', ({ id }) => {
-        socket.emit('diag:pong', { id });
-    });
-    ////////////////////TESTS////////////////////
     
     if(gameState === Config.GAME_STATE.LOBBY){
         const nick = `Noname-${socket.id.slice(0, 3)}`
